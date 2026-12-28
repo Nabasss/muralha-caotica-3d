@@ -23,10 +23,12 @@ function makePartInstanced(
   mats: THREE.Material[],
   maxCount: number,
   white: THREE.Color,
-  scene: THREE.Scene
+  scene: THREE.Scene,
+  name?: string
 ): THREE.InstancedMesh {
   const matArg = mats.length === 1 ? mats[0] : mats;
   const mesh = new THREE.InstancedMesh(geo, matArg, maxCount);
+  if (name) mesh.name = name;
   mesh.castShadow = false;
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;
@@ -66,6 +68,7 @@ export function createContactShadowMesh(scene: THREE.Scene, maxCount = 260): THR
     depthWrite: false,
   });
   const mesh = new THREE.InstancedMesh(geo, mat, maxCount);
+  mesh.name = 'ContactShadows';
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
@@ -97,13 +100,14 @@ export function createEnemyBatches(
   for (const type of Object.keys(maxCounts) as RegularEnemyType[]) {
     const tpl = assets.articulatedEnemies[type];
     const maxCount = maxCounts[type];
+    const label = `Inimigo_${type}`;
 
     batches[type] = {
-      torso: makePartInstanced(tpl.torso.geometry, tpl.torso.materials, maxCount, white, scene),
-      armL: makePartInstanced(tpl.armL.geometry, tpl.armL.materials, maxCount, white, scene),
-      armR: makePartInstanced(tpl.armR.geometry, tpl.armR.materials, maxCount, white, scene),
-      legL: makePartInstanced(tpl.legL.geometry, tpl.legL.materials, maxCount, white, scene),
-      legR: makePartInstanced(tpl.legR.geometry, tpl.legR.materials, maxCount, white, scene),
+      torso: makePartInstanced(tpl.torso.geometry, tpl.torso.materials, maxCount, white, scene, label),
+      armL: makePartInstanced(tpl.armL.geometry, tpl.armL.materials, maxCount, white, scene, label),
+      armR: makePartInstanced(tpl.armR.geometry, tpl.armR.materials, maxCount, white, scene, label),
+      legL: makePartInstanced(tpl.legL.geometry, tpl.legL.materials, maxCount, white, scene, label),
+      legR: makePartInstanced(tpl.legR.geometry, tpl.legR.materials, maxCount, white, scene, label),
       pivotArmL: tpl.armL.pivot.clone(),
       pivotArmR: tpl.armR.pivot.clone(),
       pivotLegL: tpl.legL.pivot.clone(),

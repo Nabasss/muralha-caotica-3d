@@ -156,6 +156,13 @@ export class CastleDefenseEngine {
   private coinStreakTimer = 0;
   private hasSave = false;
 
+  // Lightweight ?admin=1 inspection mode state (inert when absent)
+  private adminInspectActive = false;
+  private crowdPaused = false;
+  private adminFrameHook: ((dt: number) => void) | null = null;
+  private savedFogNear = 118;
+  private savedFogFar = 295;
+
   // Entities
   private nextId = 1;
   private enemies: EnemyInstance[] = [];
@@ -724,7 +731,17 @@ export class CastleDefenseEngine {
     this.emitHud();
   };
 
+  private isTextInputFocused(): boolean {
+    const el = document.activeElement;
+    return (
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement ||
+      el?.getAttribute('contenteditable') === 'true'
+    );
+  }
+
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (this.isTextInputFocused() || this.adminInspectActive) return;
     this.sound.unlock();
     const code = e.code;
     this.keys.add(code);
@@ -764,7 +781,7 @@ export class CastleDefenseEngine {
   };
 
   private onMouseDown = (e: MouseEvent): void => {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.adminInspectActive) return;
     this.sound.unlock();
 
     if (e.button === 2) {
@@ -785,6 +802,11 @@ export class CastleDefenseEngine {
   };
 
   private onMouseUp = (e: MouseEvent): void => {
+    if (this.adminInspectActive) {
+      this.mouseDownLeft = false;
+      this.isRightDragging = false;
+      return;
+    }
     if (e.button === 2) this.isRightDragging = false;
     if (e.button === 0) {
       if (this.phase === 'playing' && this.mouseDownLeft && this.shootCooldown <= 0 && this.isAimingValley()) {
@@ -797,7 +819,7 @@ export class CastleDefenseEngine {
   };
 
   private onMouseMove = (e: MouseEvent): void => {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.adminInspectActive) return;
     const sens = 0.0024;
     // Full 360° yaw rotation so player can freely turn around to view the courtyard!
     if (this.pointerLocked) {
@@ -819,7 +841,7 @@ export class CastleDefenseEngine {
   };
 
   private onWheel = (e: WheelEvent): void => {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.adminInspectActive) return;
     this.cycleElement(e.deltaY > 0 ? 1 : -1);
   };
 
@@ -2378,6 +2400,105 @@ export class CastleDefenseEngine {
     });
   }
 
+  // =========================================================================
+  // Lightweight ?admin=1 Inspection Bridge (inert unless AdminInspector runs)
+  // =========================================================================
+  public getScene(): THREE.Scene {
+    return this.scene;
+  }
+
+  public getCamera(): THREE.PerspectiveCamera {
+    return this.camera;
+  }
+
+  public getCanvas(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
+  public getPlayerPose(): { x: number; y: number; z: number; yaw: number; pitch: number } {
+    return {
+      x: this.playerX,
+      y: this.playerFeetY + EYE_HEIGHT,
+      z: this.playerZ,
+      yaw: this.playerYaw,
+      pitch: this.playerPitch,
+    };
+  }
+
+  public getPhase(): GamePhase {
+    return this.phase;
+  }
+
+  public getGold(): number {
+    return this.gold;
+  }
+
+  public setAdminFrameHook(fn: ((dt: number) => void) | null): void {
+    this.adminFrameHook = fn;
+  }
+
+  public isAdminInspectActive(): boolean {
+    return this.adminInspectActive;
+  }
+
+  public setAdminInspectActive(active: boolean): void {
+    if (active === this.adminInspectActive) return;
+    this.adminInspectActive = active;
+
+    if (active) {
+      if (this.phase === 'npc') {
+        this.closeNpcModal();
+      }
+      if (document.pointerLockElement === this.canvas) {
+        document.exitPointerLock?.();
+      }
+      this.keys.clear();
+      this.mouseDownLeft = false;
+      this.isRightDragging = false;
+      this.charge01 = 0;
+      this.holdTimer = 0;
+      if (this.bow) this.bow.root.visible = false;
+      this.vfx?.updateAimIndicator([], null, this.activeElement, 1, false);
+      this.camera.far = 720;
+      this.camera.updateProjectionMatrix();
+      if (this.scene.fog instanceof THREE.Fog) {
+        this.savedFogNear = this.scene.fog.near;
+        this.savedFogFar = this.scene.fog.far;
+        this.scene.fog.near = 230;
+        this.scene.fog.far = 540;
+      }
+    } else {
+      this.camera.far = 420;
+      this.camera.updateProjectionMatrix();
+      if (this.scene.fog instanceof THREE.Fog) {
+        this.scene.fog.near = this.savedFogNear;
+        this.scene.fog.far = this.savedFogFar;
+      }
+      this.camera.position.set(this.playerX, this.playerFeetY + EYE_HEIGHT, this.playerZ);
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.set(this.playerPitch, this.playerYaw, 0);
+      if (this.bow) {
+        this.bow.root.visible = this.isAimingValley() || this.playerZ < 7.0;
+      }
+    }
+    this.emitHud();
+  }
+
+  public isCrowdPaused(): boolean {
+    return this.crowdPaused;
+  }
+
+  public setCrowdPaused(paused: boolean): void {
+    this.crowdPaused = paused;
+  }
+
+  public addTestGold(amount: number): void {
+    this.gold += amount;
+    this.totalGoldEarned += amount;
+    this.saveGame();
+    this.emitHud();
+  }
+
   private renderFrame(): void {
     this.renderer.autoClear = true;
     this.renderer.render(this.scene, this.camera);
@@ -2399,74 +2520,86 @@ export class CastleDefenseEngine {
     const completed = this.computeCompletedByStation();
 
     if (this.phase === 'title') {
-      const angle = Math.sin(this.elapsed * 0.14) * 0.3;
-      const cx = Math.sin(angle) * 26;
-      const cz = 14 - Math.cos(angle) * 7;
-      this.camera.position.set(cx, 21.5, cz);
-      this.camera.lookAt(0, 4.5, -48);
-      this.world.update(dt, this.elapsed, this.clans, affordable, completed, cx, cz);
-      this.updateEnemies(dt, true);
+      const focusX = this.adminInspectActive ? this.camera.position.x : Math.sin(Math.sin(this.elapsed * 0.14) * 0.3) * 26;
+      const focusZ = this.adminInspectActive ? this.camera.position.z : 14 - Math.cos(Math.sin(this.elapsed * 0.14) * 0.3) * 7;
+      if (!this.adminInspectActive) {
+        this.camera.position.set(focusX, 21.5, focusZ);
+        this.camera.lookAt(0, 4.5, -48);
+      }
+      this.world.update(dt, this.elapsed, this.clans, affordable, completed, focusX, focusZ);
+      if (!this.crowdPaused) {
+        this.updateEnemies(dt, true);
+      }
       this.vfx.update(dt, this.elapsed, 0, 10, 0, 1);
+      if (this.adminFrameHook) this.adminFrameHook(dt);
       this.renderFrame();
       return;
     }
 
     if (this.phase === 'playing') {
-      this.runElapsed += dt;
-      if (this.coinStreakTimer > 0) {
-        this.coinStreakTimer -= dt;
-        if (this.coinStreakTimer <= 0) this.coinStreak = 0;
-      }
-      if (this.comboBannerTimer > 0) {
-        this.comboBannerTimer -= dt;
-        if (this.comboBannerTimer <= 0) this.comboBanner = null;
-      }
-      if (this.warBannerTimer > 0) {
-        this.warBannerTimer -= dt;
-        if (this.warBannerTimer <= 0) this.warBanner = null;
-      }
-
-      // Continuous rear camp refills (NO waves, NO timers — keeps bridge & funnel endlessly packed!)
-      const activeReg = this.getActiveRegularClans();
-      const aliveCount = this.enemies.filter((e) => e.alive && !e.isBossPinata && e.state !== 'dead_pop').length;
-      if (activeReg.length > 0 && aliveCount < TARGET_CROWD) {
-        this.refillTimer -= dt;
-        const deficit = TARGET_CROWD - aliveCount;
-        const interval = deficit > 30 ? 0.08 : 0.18;
-        if (this.refillTimer <= 0) {
-          this.refillTimer = interval;
-          this.spawnFromActiveCamp();
+      if (!this.crowdPaused) {
+        this.runElapsed += dt;
+        if (this.coinStreakTimer > 0) {
+          this.coinStreakTimer -= dt;
+          if (this.coinStreakTimer <= 0) this.coinStreak = 0;
         }
-      }
+        if (this.comboBannerTimer > 0) {
+          this.comboBannerTimer -= dt;
+          if (this.comboBannerTimer <= 0) this.comboBanner = null;
+        }
+        if (this.warBannerTimer > 0) {
+          this.warBannerTimer -= dt;
+          if (this.warBannerTimer <= 0) this.warBanner = null;
+        }
 
-      // Bosses march continuously from their horizon camp gates once decreed & enabled (NO Bell!)
-      if (this.clans.troll.level > 0 && this.clans.troll.enabled) {
-        if (!this.enemies.some((e) => e.alive && e.clanId === 'troll')) {
-          this.trollRespawnTimer -= dt;
-          if (this.trollRespawnTimer <= 0) {
-            this.trollRespawnTimer = 32;
-            this.spawnClanEnemy('troll', CLANS.troll.campX, CLANS.troll.campZ + 6);
+        // Continuous rear camp refills (NO waves, NO timers — keeps bridge & funnel endlessly packed!)
+        const activeReg = this.getActiveRegularClans();
+        const aliveCount = this.enemies.filter((e) => e.alive && !e.isBossPinata && e.state !== 'dead_pop').length;
+        if (activeReg.length > 0 && aliveCount < TARGET_CROWD) {
+          this.refillTimer -= dt;
+          const deficit = TARGET_CROWD - aliveCount;
+          const interval = deficit > 30 ? 0.08 : 0.18;
+          if (this.refillTimer <= 0) {
+            this.refillTimer = interval;
+            this.spawnFromActiveCamp();
           }
         }
-      }
-      if (this.clans.demon.level > 0 && this.clans.demon.enabled) {
-        if (!this.enemies.some((e) => e.alive && e.clanId === 'demon')) {
-          this.demonRespawnTimer -= dt;
-          if (this.demonRespawnTimer <= 0) {
-            this.demonRespawnTimer = 42;
-            this.spawnClanEnemy('demon', CLANS.demon.campX, CLANS.demon.campZ + 8);
+
+        // Bosses march continuously from their horizon camp gates once decreed & enabled (NO Bell!)
+        if (this.clans.troll.level > 0 && this.clans.troll.enabled) {
+          if (!this.enemies.some((e) => e.alive && e.clanId === 'troll')) {
+            this.trollRespawnTimer -= dt;
+            if (this.trollRespawnTimer <= 0) {
+              this.trollRespawnTimer = 32;
+              this.spawnClanEnemy('troll', CLANS.troll.campX, CLANS.troll.campZ + 6);
+            }
           }
         }
+        if (this.clans.demon.level > 0 && this.clans.demon.enabled) {
+          if (!this.enemies.some((e) => e.alive && e.clanId === 'demon')) {
+            this.demonRespawnTimer -= dt;
+            if (this.demonRespawnTimer <= 0) {
+              this.demonRespawnTimer = 42;
+              this.spawnClanEnemy('demon', CLANS.demon.campX, CLANS.demon.campZ + 8);
+            }
+          }
+        }
+
+        this.updateAlliesAndBallista(dt);
+        this.updateZones(dt);
+        this.updateProjectiles(dt);
+        this.updateEnemies(dt, false);
+        const magMult = 1 + this.upgrades.coinMagnet * 0.35;
+        this.vfx.update(dt, this.elapsed, this.playerX, this.playerFeetY + EYE_HEIGHT, this.playerZ, magMult);
       }
 
-      this.updatePlayer(dt);
-      this.updateAlliesAndBallista(dt);
-      this.updateZones(dt);
-      this.updateProjectiles(dt);
-      this.updateEnemies(dt, false);
-      this.world.update(dt, this.elapsed, this.clans, affordable, completed, this.playerX, this.playerZ);
-      const magMult = 1 + this.upgrades.coinMagnet * 0.35;
-      this.vfx.update(dt, this.elapsed, this.playerX, this.playerFeetY + EYE_HEIGHT, this.playerZ, magMult);
+      if (!this.adminInspectActive) {
+        this.updatePlayer(dt);
+      }
+
+      const lookX = this.adminInspectActive ? this.camera.position.x : this.playerX;
+      const lookZ = this.adminInspectActive ? this.camera.position.z : this.playerZ;
+      this.world.update(dt, this.elapsed, this.clans, affordable, completed, lookX, lookZ);
 
       this.autosaveTimer += dt;
       if (this.autosaveTimer >= 8) {
@@ -2474,7 +2607,9 @@ export class CastleDefenseEngine {
         this.saveGame();
       }
     } else {
-      this.world.update(dt, this.elapsed, this.clans, affordable, completed, this.playerX, this.playerZ);
+      const lookX = this.adminInspectActive ? this.camera.position.x : this.playerX;
+      const lookZ = this.adminInspectActive ? this.camera.position.z : this.playerZ;
+      this.world.update(dt, this.elapsed, this.clans, affordable, completed, lookX, lookZ);
       this.vfx.update(dt, this.elapsed, this.playerX, this.playerFeetY + EYE_HEIGHT, this.playerZ, 1);
     }
 
@@ -2484,6 +2619,7 @@ export class CastleDefenseEngine {
       this.emitHud();
     }
 
+    if (this.adminFrameHook) this.adminFrameHook(dt);
     this.renderFrame();
   };
 }

@@ -360,6 +360,7 @@ function buildStylizedNpc(
 
 export function buildWorld(scene: THREE.Scene, assets: GameAssets): WorldRefs {
   const group = new THREE.Group();
+  group.name = 'Mundo_Castelo';
   scene.add(group);
 
   // =========================================================================
@@ -399,7 +400,9 @@ export function buildWorld(scene: THREE.Scene, assets: GameAssets): WorldRefs {
       }
     `,
   });
-  group.add(new THREE.Mesh(skyGeo, skyMat));
+  const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+  skyMesh.name = 'SkyDome';
+  group.add(skyMesh);
 
   scene.background = new THREE.Color(0xc4e8ff);
   scene.fog = new THREE.Fog(0xbde4ff, 118, 295);
@@ -503,6 +506,7 @@ export function buildWorld(scene: THREE.Scene, assets: GameAssets): WorldRefs {
     terrainGeo,
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 })
   );
+  terrainMesh.name = 'Terreno_Anfiteatro';
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
@@ -941,6 +945,7 @@ export function buildWorld(scene: THREE.Scene, assets: GameAssets): WorldRefs {
     new THREE.BoxGeometry(34.0, WALL_TOP_Y - 0.15, 5.2),
     new THREE.MeshStandardMaterial({ color: 0x7c7f88, roughness: 0.9, metalness: 0.02 })
   );
+  rampartCore.name = 'Muralha_Principal';
   rampartCore.position.set(0, (WALL_TOP_Y - 0.15) * 0.5, 3.0);
   rampartCore.receiveShadow = true;
   rampartCore.castShadow = true;
@@ -1070,6 +1075,7 @@ export function buildWorld(scene: THREE.Scene, assets: GameAssets): WorldRefs {
     new THREE.CylinderGeometry(8.6, 8.8, 0.14, 32),
     new THREE.MeshStandardMaterial({ color: 0xd0c9b8, roughness: 0.86, metalness: 0.02 })
   );
+  plazaDisc.name = 'Praca_Central';
   plazaDisc.position.set(FOUNTAIN_POS.x, 0.04, FOUNTAIN_POS.z);
   plazaDisc.receiveShadow = true;
   group.add(plazaDisc);
@@ -1078,6 +1084,7 @@ export function buildWorld(scene: THREE.Scene, assets: GameAssets): WorldRefs {
   // 5. CENTRAL MEDIEVAL FOUNTAIN (KayKit stone rim, animated blue water & coins)
   // =========================================================================
   const fGroup = new THREE.Group();
+  fGroup.name = 'Fonte_Central';
   fGroup.position.copy(FOUNTAIN_POS);
   // Octagonal stone basin built from KayKit barrier pieces
   for (let i = 0; i < 8; i++) {

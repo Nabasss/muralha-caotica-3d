@@ -7,6 +7,7 @@ import {
   getScaledEnemyHp,
 } from './game/clans';
 import { ELEMENT_ORDER, ELEMENTS } from './game/elements';
+import { AdminInspector, isAdminUrlEnabled } from './game/admin';
 import { CastleDefenseEngine } from './game/engine';
 import { CLASS_META, getUpgradeCost, isClassComplete, MAPA_META, UPGRADES } from './game/upgrades';
 import type { ClanId, HudSnapshot, StationId } from './game/types';
@@ -456,6 +457,10 @@ function onLoadProgress(pct: number, ready: boolean, error?: string): void {
 }
 
 const engine = new CastleDefenseEngine(canvas, floatingLayer, onHud, onHitmarker, onLoadProgress);
+
+if (isAdminUrlEnabled()) {
+  new AdminInspector(engine);
+}
 
 btnPlay.addEventListener('click', () => engine.startNewGame());
 btnContinue.addEventListener('click', () => engine.continueSavedGame());
