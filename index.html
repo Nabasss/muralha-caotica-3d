@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Muralha Caótica 3D — Fortaleza Medieval</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23161b26' stroke='%23d4aa5c' stroke-width='5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="Defesa de castelo medieval 3D relaxante: comande a muralha sobre a ponte sempre lotada, explore o pátio com a fonte central, fale com os NPCs e abra o Mapa de Guerra para decretar guerra ou trégua aos 9 clãs!"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <div id="floating-layer" aria-hidden="true"></div>
+
+    <!-- TITLE SCREEN -->
+    <section id="title-screen" class="overlay-screen">
+      <div class="title-card">
+        <div class="title-badge">ANFITEATRO 3D • SANDBOX MEDIEVAL RELAXANTE</div>
+        <h1 class="game-logo">MURALHA<br />CAÓTICA</h1>
+        <p class="title-sub">
+          A ponte já começa <strong>lotada desde o primeiro segundo</strong>! Desça pelas escadarias até o
+          <strong>pátio da fonte central</strong> para evoluir com o
+          <strong>Comandante, Treinador, Ferreiro, Alquimista, O Rei</strong> e a
+          <strong>Mesa do Mapa de Guerra</strong>.
+        </p>
+
+        <div id="loading-status" class="loading-status">Carregando modelos 3D KayKit… 0%</div>
+
+        <div class="title-actions">
+          <button id="btn-play" class="btn-medieval btn-gold" disabled>⚔️ COMEÇAR</button>
+          <button id="btn-continue" class="btn-medieval btn-slate" hidden disabled>📜 CONTINUAR</button>
+        </div>
+
+        <div class="title-controls">
+          <span><kbd>WASD</kbd> Mover</span>
+          <span><kbd>Espaço</kbd> Pular</span>
+          <span><kbd>Mouse</kbd> Mirar / Atirar</span>
+          <span><kbd>1–5</kbd> Elementos</span>
+          <span><kbd>E</kbd> Interagir (NPCs / Mapa)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- IN-GAME HUD (ZERO remote upgrade shortcuts/buttons, ZERO wave/horde counters!) -->
+    <div id="hud" hidden>
+      <!-- Top Left: Gold, GPM, KPM & passive Courtyard station alert -->
+      <div class="hud-top-left">
+        <div class="stat-pill gold-pill">
+          <span class="pill-icon">🪙</span>
+          <span id="hud-gold" class="pill-value">0</span>
+        </div>
+        <div class="hud-sub-pills">
+          <span id="hud-gpm" class="stat-pill mini-pill">0 🪙/min</span>
+          <span id="hud-kpm" class="stat-pill mini-pill bonus-pill">0 abates/min</span>
+        </div>
+        <div class="hud-mini-btns">
+          <span id="hud-npc-alert" class="stat-pill mini-pill npc-alert-pill" hidden>❗ 0 estações no pátio</span>
+          <button id="btn-mute" class="btn-mini" title="Silenciar (M)">🔊</button>
+        </div>
+      </div>
+
+      <!-- Top Center -->
+      <div class="hud-top-center">
+        <div class="cozy-status-pill">
+          <span>⚔️ Clãs em Guerra: <strong id="hud-clans-war">1/9</strong></span>
+          <span class="dot-sep">•</span>
+          <span>★ Classes: <strong id="hud-classes">0/6</strong></span>
+          <span class="dot-sep">•</span>
+          <span>💰 Abates: <strong id="hud-kills">0</strong></span>
+        </div>
+
+        <div id="pinata-panel" class="pinata-panel" hidden>
+          <div class="pinata-row">
+            <span id="pinata-name">👑 REI DEMÔNIO</span>
+            <span id="pinata-weak" class="pinata-weak">💧 Água (2.5x)</span>
+          </div>
+          <div class="bar-track pinata-track">
+            <div id="pinata-hp-bar" class="bar-fill pinata-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Right -->
+      <div class="hud-top-right">
+        <button id="btn-toggle-combos" class="btn-mini combos-btn">📖 [C] Combos</button>
+        <div id="combos-card" class="combos-card">
+          <div class="combo-line"><span>☠️ + 🔥</span><strong>Explosão Tóxica</strong></div>
+          <div class="combo-line"><span>🌪️ + 💧</span><strong>Redemoinho</strong></div>
+          <div class="combo-line"><span>🔥 + 🌪️</span><strong>Tornado Fogo</strong></div>
+          <div class="combo-line"><span>🔥 + 💧</span><strong>Vapor (2s)</strong></div>
+        </div>
+      </div>
+
+      <!-- Crosshair -->
+      <div id="crosshair" class="crosshair">
+        <svg viewBox="0 0 64 64" width="48" height="48">
+          <circle cx="32" cy="32" r="19" fill="none" stroke="rgba(232,208,150,0.42)" stroke-width="1.8" />
+          <circle
+            id="crosshair-charge"
+            cx="32"
+            cy="32"
+            r="19"
+            fill="none"
+            stroke="#e8c46a"
+            stroke-width="3"
+            stroke-dasharray="119.4"
+            stroke-dashoffset="119.4"
+            transform="rotate(-90 32 32)"
+          />
+          <circle id="crosshair-dot" cx="32" cy="32" r="2.8" fill="#e8c46a" stroke="#0d1117" stroke-width="1.2" />
+        </svg>
+        <div id="hitmarker" class="hitmarker">✕</div>
+      </div>
+
+      <div id="war-banner" class="war-banner" hidden>
+        <strong id="war-banner-title">GUERRA DECLARADA!</strong>
+        <small id="war-banner-sub"></small>
+      </div>
+
+      <div id="combo-banner" class="combo-banner" hidden>
+        <span id="combo-banner-icon">💥</span>
+        <div class="combo-banner-text">
+          <strong id="combo-banner-name">EXPLOSÃO TÓXICA!</strong>
+          <small id="combo-banner-hits">Detonação elemental!</small>
+        </div>
+      </div>
+
+      <div id="interact-prompt" class="interact-prompt" hidden></div>
+
+      <div id="aim-hint" class="aim-hint" hidden>
+        Clique para travar mira FPS • Ou segure botão direito / setas para girar 360° até o pátio
+      </div>
+
+      <!-- Bottom Center: 5 Arrows -->
+      <div class="hud-bottom">
+        <div id="element-bar" class="element-bar"></div>
+      </div>
+    </div>
+
+    <!-- SINGLE-STATION MODAL (NPC Upgrades OR Illustrated Clickable War Map!) -->
+    <section id="npc-screen" class="overlay-screen" hidden>
+      <div class="shop-modal" id="shop-modal-box">
+        <div class="shop-header">
+          <div>
+            <h2 id="npc-title">🏋️ Treinador — Classe 1: Personagem</h2>
+            <p id="npc-bonus-text" class="shop-sub"></p>
+          </div>
+          <div class="shop-header-right">
+            <div class="stat-pill gold-pill">
+              <span class="pill-icon">🪙</span>
+              <span id="npc-gold" class="pill-value">0</span>
+            </div>
+            <button id="btn-close-npc" class="btn-medieval btn-crimson btn-sm">✕ Fechar [Esc]</button>
+          </div>
+        </div>
+
+        <div id="npc-complete-banner" class="class-complete-banner" hidden>
+          ★ CLASSE 5/5 COMPLETA — Bônus Permanente Ativo!
+        </div>
+
+        <div id="ally-mode-bar" class="ally-mode-bar" hidden>
+          <span><strong>Modo dos Aliados:</strong></span>
+          <button id="btn-mode-prepare" class="btn-medieval btn-sm btn-slate">🧪 Preparar Terreno</button>
+          <button id="btn-mode-detonate" class="btn-medieval btn-sm btn-muted">💥 Detonar Tudo</button>
+        </div>
+
+        <div id="npc-upgrades-section">
+          <div id="npc-upgrades-grid" class="shop-grid"></div>
+        </div>
+
+        <!-- ILLUSTRATED CLICKABLE WAR MAP (Mesa do Mapa de Guerra — 9 Clãs) -->
+        <div id="war-map-section" class="war-map-layout" hidden>
+          <div class="war-map-board" id="war-map-board">
+            <svg viewBox="0 0 100 100" class="war-map-svg" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="mapGlow" cx="50%" cy="62%" r="60%">
+                  <stop offset="0%" stop-color="#3a4c3e" stop-opacity="0.95" />
+                  <stop offset="65%" stop-color="#212d2d" stop-opacity="0.96" />
+                  <stop offset="100%" stop-color="#141a22" stop-opacity="0.98" />
+                </radialGradient>
+              </defs>
+              <rect x="0" y="0" width="100" height="100" fill="url(#mapGlow)" />
+              <!-- Amphitheater contour rings -->
+              <ellipse cx="50" cy="70" rx="44" ry="30" fill="none" stroke="rgba(212,170,92,0.12)" stroke-width="0.4" />
+              <ellipse cx="50" cy="70" rx="34" ry="44" fill="none" stroke="rgba(212,170,92,0.1)" stroke-width="0.4" />
+              <ellipse cx="50" cy="70" rx="48" ry="60" fill="none" stroke="rgba(212,170,92,0.09)" stroke-width="0.4" />
+              <!-- Converging dashed trails from all 9 camps to the bridge funnel -->
+              <path d="M34 66 Q41 72 47 77" fill="none" stroke="rgba(214,190,140,0.42)" stroke-width="0.8" stroke-dasharray="1.6 1.2" />
+              <path d="M16 60 Q32 70 46 77" fill="none" stroke="rgba(214,190,140,0.42)" stroke-width="0.8" stroke-dasharray="1.6 1.2" />
+              <path d="M66 66 Q59 72 53 77" fill="none" stroke="rgba(214,190,140,0.42)" stroke-width="0.8" stroke-dasharray="1.6 1.2" />
+              <path d="M84 60 Q68 70 54 77" fill="none" stroke="rgba(214,190,140,0.42)" stroke-width="0.8" stroke-dasharray="1.6 1.2" />
+              <path d="M14 38 Q30 56 46 77" fill="none" stroke="rgba(214,190,140,0.36)" stroke-width="0.7" stroke-dasharray="1.6 1.2" />
+              <path d="M86 38 Q70 56 54 77" fill="none" stroke="rgba(214,190,140,0.36)" stroke-width="0.7" stroke-dasharray="1.6 1.2" />
+              <path d="M31 28 Q39 52 48 76" fill="none" stroke="rgba(214,190,140,0.36)" stroke-width="0.7" stroke-dasharray="1.6 1.2" />
+              <path d="M69 28 Q61 52 52 76" fill="none" stroke="rgba(214,190,140,0.36)" stroke-width="0.7" stroke-dasharray="1.6 1.2" />
+              <path d="M50 14 L50 76" fill="none" stroke="rgba(224,80,70,0.38)" stroke-width="0.9" stroke-dasharray="2 1.2" />
+              <!-- Stone Bridge & Arch -->
+              <rect x="44.5" y="75" width="11" height="14" rx="1.2" fill="#6b7280" stroke="#d4aa5c" stroke-width="0.5" />
+              <text x="50" y="83" text-anchor="middle" fill="#f8fafc" font-size="2.6" font-weight="700" font-family="Plus Jakarta Sans">PONTE</text>
+              <!-- Player Fortress -->
+              <rect x="34" y="89" width="32" height="8" rx="1.5" fill="#2b3a50" stroke="#e8c46a" stroke-width="0.7" />
+              <text x="50" y="94.0" text-anchor="middle" fill="#fae2a0" font-size="2.45" font-weight="800" font-family="Cinzel">🏰 FORTALEZA</text>
+            </svg>
+            <div id="war-map-pins" class="war-map-pins"></div>
+          </div>
+
+          <aside id="war-map-card" class="war-map-card"></aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- CELEBRATION OVERLAY -->
+    <section id="celebration-screen" class="overlay-screen" hidden>
+      <div class="title-card end-card">
+        <div class="title-badge badge-emerald">★ PINHATA SUPREMA DERRUBADA</div>
+        <h2 class="game-logo end-logo">REI DEMÔNIO<br />DERROTADO</h2>
+        <div class="stats-grid">
+          <div class="end-stat"><span>Ouro Total</span><strong id="stat-total-gold">0</strong></div>
+          <div class="end-stat"><span>Abates</span><strong id="stat-kills">0</strong></div>
+          <div class="end-stat"><span>Maior Combo</span><strong id="stat-combo">x0</strong></div>
+          <div class="end-stat"><span>Arremessados</span><strong id="stat-launch">0</strong></div>
+        </div>
+        <div class="title-actions">
+          <button id="btn-keep-playing" class="btn-medieval btn-gold">CONTINUAR NA FORTALEZA</button>
+          <button id="btn-restart" class="btn-medieval btn-slate btn-sm">Reiniciar</button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
